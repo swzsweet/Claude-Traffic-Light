@@ -1,0 +1,9 @@
+{
+  "device_ip": "192.168.1.50",
+  "device_port": 8266,
+  "transport": "udp",
+  "timeout_seconds": 1.0,
+  "log_enabled": true,
+  "log_file": "send_signal.log",
+  "fallback_event_field": "hook_event_name"
+}

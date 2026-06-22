@@ -1,0 +1,67 @@
+{
+  "_comment": "Copy these hooks into your Claude Code settings.json. Adjust the path to send_signal.py. The trailing argument is the explicit event name; the script also auto-detects tool failures inside PostToolUse and promotes them to TOOL_ERROR.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python D:\\claude-traffic-light-control\\claude_hooks\\send_signal.py PreToolUse"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python D:\\claude-traffic-light-control\\claude_hooks\\send_signal.py PostToolUse"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python D:\\claude-traffic-light-control\\claude_hooks\\send_signal.py UserPromptSubmit"
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python D:\\claude-traffic-light-control\\claude_hooks\\send_signal.py PermissionRequest"
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python D:\\claude-traffic-light-control\\claude_hooks\\send_signal.py Notification"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python D:\\claude-traffic-light-control\\claude_hooks\\send_signal.py Stop"
+          }
+        ]
+      }
+    ]
+  }
+}
