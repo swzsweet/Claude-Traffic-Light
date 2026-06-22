@@ -58,25 +58,44 @@ class Light:
     def __init__(self):
         self.state = "IDLE"
         self.entered_at = time.time()
+        self.model = "Opus 4.8"
+        self.version = "Claude Code v2.x"
         self.lock = threading.Lock()
 
-    def set(self, state):
+    def set(self, state, model=None, version=None):
         with self.lock:
             self.state = state
             self.entered_at = time.time()
+            if model:
+                self.model = model
+            if version:
+                self.version = version
+
+    def update_info(self, model=None, version=None):
+        with self.lock:
+            if model:
+                self.model = model
+            if version:
+                self.version = version
 
     def snapshot(self):
         with self.lock:
-            return self.state, self.entered_at
+            return self.state, self.entered_at, self.model, self.version
 
 
-def parse_state(raw):
-    s = raw.strip().upper()
-    # Tolerate JSON wrapper like {"state":"THINKING"}.
+def parse_packet(raw):
+    """Parse 'STATE|MODEL|VERSION'. Returns (state_or_None, model, version)."""
+    parts = raw.split("|")
+    state_part = parts[0].strip().upper()
+    model = parts[1].strip() if len(parts) > 1 else None
+    version = parts[2].strip() if len(parts) > 2 else None
+
+    state = None
     for name in ("TASK_COMPLETE", "WAITING_USER", "TOOL_ERROR", "THINKING", "IDLE"):
-        if name in s:
-            return name
-    return None
+        if name in state_part:
+            state = name
+            break
+    return state, model, version
 
 
 def lamp_glyph(color, lit):

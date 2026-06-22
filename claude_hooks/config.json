@@ -5,5 +5,8 @@
   "timeout_seconds": 1.0,
   "log_enabled": true,
   "log_file": "send_signal.log",
-  "fallback_event_field": "hook_event_name"
+  "fallback_event_field": "hook_event_name",
+  "model_name": "",
+  "version_label": "",
+  "version_prefix": "Claude Code"
 }

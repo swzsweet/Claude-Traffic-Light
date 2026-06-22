@@ -32,12 +32,13 @@ def load_config():
         return {"device_ip": "192.168.1.50", "device_port": 8266}
 
 
-def send(ip, port, state):
+def send(ip, port, state, model="Opus 4.8", version="Claude Code v2.1.168"):
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         sock.settimeout(1.0)
-        sock.sendto(state.encode("utf-8"), (ip, int(port)))
-        print("sent '{0}' -> {1}:{2}".format(state, ip, port))
+        message = "{0}|{1}|{2}".format(state, model, version)
+        sock.sendto(message.encode("utf-8"), (ip, int(port)))
+        print("sent '{0}' -> {1}:{2}".format(message, ip, port))
     finally:
         sock.close()
 

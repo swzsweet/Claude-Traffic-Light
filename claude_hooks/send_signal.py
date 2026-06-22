@@ -36,6 +36,9 @@ DEFAULT_CONFIG = {
     "log_enabled": True,
     "log_file": "send_signal.log",
     "fallback_event_field": "hook_event_name",
+    "model_name": "",
+    "version_label": "",
+    "version_prefix": "Claude Code",
 }
 
 
@@ -133,20 +136,82 @@ def map_state(event_name, payload, mapping):
     return None
 
 
-def send_state(config, state):
-    """Send the state to the device as a fire-and-forget UDP packet."""
+def resolve_model(payload, config):
+    """
+    Resolve the model display name for the bottom info row. Priority:
+      1. config.model_name (explicit override)
+      2. CLAUDE_MODEL / CLAUDE_MODEL_DISPLAY environment variables
+      3. payload model fields (Claude Code includes model info in some hooks)
+    """
+    override = (config.get("model_name") or "").strip()
+    if override:
+        return override
+
+    for env_key in ("CLAUDE_MODEL_DISPLAY", "CLAUDE_MODEL"):
+        val = os.environ.get(env_key)
+        if val and val.strip():
+            return val.strip()
+
+    model = payload.get("model")
+    if isinstance(model, dict):
+        for key in ("display_name", "displayName", "name", "id"):
+            val = model.get(key)
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+    if isinstance(model, str) and model.strip():
+        return model.strip()
+
+    for key in ("model_display_name", "model_name", "modelId", "model_id"):
+        val = payload.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return ""
+
+
+def resolve_version(payload, config):
+    """
+    Resolve the Claude Code version label. Priority:
+      1. config.version_label (full explicit override, used verbatim)
+      2. payload/env version + config.version_prefix
+    """
+    label = (config.get("version_label") or "").strip()
+    if label:
+        return label
+
+    prefix = (config.get("version_prefix") or "Claude Code").strip()
+    version = ""
+    for key in ("version", "cli_version", "claude_code_version"):
+        val = payload.get(key)
+        if isinstance(val, str) and val.strip():
+            version = val.strip()
+            break
+    if not version:
+        env_ver = os.environ.get("CLAUDE_CODE_VERSION") or os.environ.get("CLAUDE_VERSION")
+        if env_ver and env_ver.strip():
+            version = env_ver.strip()
+
+    if not version:
+        return prefix  # at least show the product name
+    if version[0].isdigit():
+        version = "v" + version
+    return "{0} {1}".format(prefix, version).strip()
+
+
+def send_state(config, state, model, version):
+    """Send 'STATE|MODEL|VERSION' to the device as a fire-and-forget UDP packet."""
     ip = config.get("device_ip", DEFAULT_CONFIG["device_ip"])
     port = int(config.get("device_port", DEFAULT_CONFIG["device_port"]))
     timeout = float(config.get("timeout_seconds", 1.0))
 
-    # Plain-text state keeps device-side parsing trivial; the firmware also
-    # accepts a JSON object {"state": "..."} for flexibility.
-    payload = state.encode("utf-8")
+    # Strip the delimiter from dynamic fields so it can't corrupt the framing.
+    model = (model or "").replace("|", "/")
+    version = (version or "").replace("|", "/")
+    message = "{0}|{1}|{2}".format(state, model, version)
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         sock.settimeout(timeout)
-        sock.sendto(payload, (ip, port))
+        sock.sendto(message.encode("utf-8"), (ip, port))
     finally:
         sock.close()
 
@@ -164,9 +229,12 @@ def main():
         return
 
     try:
-        send_state(config, state)
-        log(config, "event='{0}' -> state='{1}' sent to {2}:{3}".format(
-            event_name, state, config.get("device_ip"), config.get("device_port")))
+        model = resolve_model(payload, config)
+        version = resolve_version(payload, config)
+        send_state(config, state, model, version)
+        log(config, "event='{0}' -> state='{1}' model='{2}' version='{3}' sent to {4}:{5}".format(
+            event_name, state, model, version,
+            config.get("device_ip"), config.get("device_port")))
     except Exception as exc:
         log(config, "event='{0}' -> state='{1}' SEND FAILED: {2}".format(
             event_name, state, exc))
