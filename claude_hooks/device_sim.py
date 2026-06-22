@@ -98,33 +98,42 @@ def parse_packet(raw):
     return state, model, version
 
 
-def lamp_glyph(color, lit):
+def lamp_block(color, lit):
+    """A chunky 2-row pixel lamp: filled when lit, hollow/dim when off."""
     paint = {"RED": RED, "YELLOW": YELLOW, "GREEN": GREEN}[color]
-    return (paint if lit else DIM) + "(" + ("O" if lit else " ") + ")" + RESET
+    if lit:
+        return paint + "███" + RESET, paint + "███" + RESET
+    return DIM + "░░░" + RESET, DIM + "░░░" + RESET
 
 
-def render(state, blink_on):
+def render(state, model, version, blink_on):
     color, blinking, label = STATE_INFO[state]
     lit = blink_on if blinking else True
 
-    red_lit = (color == "RED") and lit
-    yel_lit = (color == "YELLOW") and lit
-    grn_lit = (color == "GREEN") and lit
+    red = lamp_block("RED", (color == "RED") and lit)
+    yel = lamp_block("YELLOW", (color == "YELLOW") and lit)
+    grn = lamp_block("GREEN", (color == "GREEN") and lit)
+
+    house = DIM + "│" + RESET
+    # Bottom info row: model left, version right, padded to ~38 cols.
+    info = "{0}{1}".format(model, version.rjust(max(1, 38 - len(model))))
 
     lines = [
-        "\033[2J\033[H",  # clear screen + home
+        "\033[2J\033[H",  # clear + home
         CYAN + "  Claude Traffic Light - device simulator" + RESET,
         "",
-        "        +-------+",
-        "        |  " + lamp_glyph("RED", red_lit) + "  |",
-        "        |  " + lamp_glyph("YELLOW", yel_lit) + "  |",
-        "        |  " + lamp_glyph("GREEN", grn_lit) + "  |",
-        "        +-------+",
+        DIM + "  ┌──────────────────────────────────┐" + RESET,
+        "  " + house + "   " + red[0] + "     " + yel[0] + "     " + grn[0] + "    " + house,
+        "  " + house + "   " + red[1] + "     " + yel[1] + "     " + grn[1] + "    " + house,
+        DIM + "  └──────────────────────────────────┘" + RESET,
         "",
-        "   state : " + CYAN + state + RESET,
-        "   mode  : " + ("blink" if blinking else "solid"),
-        "   label : " + label,
+        "        " + CYAN + "[ " + label + " ]" + RESET,
         "",
+        DIM + "  ──────────────────────────────────" + RESET,
+        "  " + DIM + info + RESET,
+        "",
+        "   state : " + CYAN + state + RESET
+        + "   mode : " + ("blink" if blinking else "solid"),
         DIM + "   (Ctrl+C to quit)" + RESET,
     ]
     sys.stdout.write("\n".join(lines) + "\n")
@@ -137,9 +146,11 @@ def receiver(sock, light):
             data, addr = sock.recvfrom(256)
         except OSError:
             break
-        state = parse_state(data.decode("utf-8", errors="replace"))
+        state, model, version = parse_packet(data.decode("utf-8", errors="replace"))
         if state in VALID:
-            light.set(state)
+            light.set(state, model, version)
+        else:
+            light.update_info(model, version)
 
 
 def main():
@@ -173,20 +184,20 @@ def main():
     try:
         while True:
             now = time.time()
-            state, entered_at = light.snapshot()
+            state, entered_at, model, version = light.snapshot()
 
             # Auto-release TASK_COMPLETE -> IDLE, like the firmware.
             if state == "TASK_COMPLETE" and now - entered_at >= TASK_COMPLETE_HOLD_S:
-                light.set("IDLE")
+                light.set("IDLE", model, version)
                 state = "IDLE"
 
             if now - last_toggle >= BLINK_INTERVAL_S:
                 blink_on = not blink_on
                 last_toggle = now
 
-            frame = (state, blink_on)
+            frame = (state, model, version, blink_on)
             if frame != last_rendered:
-                render(state, blink_on)
+                render(state, model, version, blink_on)
                 last_rendered = frame
 
             time.sleep(0.05)
